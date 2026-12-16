@@ -16,7 +16,7 @@
     "license": "UNLICENSED",
     "private": true,
     "resolutions": {
-        "fast-uri": "^3.1.2",
+        "fast-uri": "^3.1.9",
         "form-data": "^4.0.6",
         "systeminformation": "^5.31.6",
         "tmp": "^0.2.6",
