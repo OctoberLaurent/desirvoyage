@@ -1,0 +1,121 @@
+name: Deploy production
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      db:
+        image: mariadb:10.5
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: dock_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -uroot -ptest"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      APP_ENV: test
+      DATABASE_URL: mysql://root:test@127.0.0.1:3306/dock_test?serverVersion=mariadb-10.5.15
+      MAILER_DSN: 'null://null'
+      STRIPE_SECRET_KEY: sk_test_ci_placeholder
+      STRIPE_PUBLIC_KEY: pk_test_ci_placeholder
+      CYPRESS_INSTALL_BINARY: '0'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: yarn
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: intl, mbstring, pdo_mysql, gd, zip
+          coverage: none
+          tools: composer:v2
+      - name: Build production assets
+        run: |
+          yarn install --frozen-lockfile --non-interactive
+          yarn build
+          test -s public/build/entrypoints.json
+      - name: Test Symfony with fresh fixtures
+        run: |
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress
+          php bin/console doctrine:migrations:migrate --no-interaction
+          php bin/console doctrine:fixtures:load --no-interaction
+          php bin/console lint:container
+          vendor/bin/phpunit
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        with:
+          name: production-assets
+          path: public/build/
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: production-assets
+          path: public/build
+      - name: Configure SSH and identify runner
+        id: runner
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          : "${SSH_PRIVATE_KEY:?Missing SSH_PRIVATE_KEY}" "${SSH_KNOWN_HOSTS:?Missing SSH_KNOWN_HOSTS}"
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh-keygen -y -P '' -f ~/.ssh/deploy_key > /dev/null
+          ip=$(curl -4fsS --max-time 15 https://api.ipify.org)
+          python3 -c 'import ipaddress,sys; ipaddress.IPv4Address(sys.argv[1])' "$ip"
+          echo "ip=$ip" >> "$GITHUB_OUTPUT"
+      - name: Allow temporary SSH access
+        env: &cpanel
+          CPANEL_API_TOKEN: ${{ secrets.CPANEL_API_TOKEN }}
+          CPANEL_SERVER: ${{ secrets.CPANEL_SERVER }}
+          CPANEL_USERNAME: ${{ secrets.CPANEL_USERNAME }}
+          RUNNER_IP: ${{ steps.runner.outputs.ip }}
+        run: bash .github/scripts/firewall.sh open
+      - name: Publish the tested revision
+        env:
+          CPANEL_SERVER: ${{ secrets.CPANEL_SERVER }}
+          CPANEL_USERNAME: ${{ secrets.CPANEL_USERNAME }}
+        run: bash .github/scripts/publish.sh
+      - name: Remove temporary SSH access
+        if: always() && steps.runner.outputs.ip != ''
+        env: *cpanel
+        run: bash .github/scripts/firewall.sh close
+      - name: Verify production
+        run: |
+          curl -fsSL --proto '=https' --retry 5 --retry-all-errors --retry-delay 3 \
+            --max-time 20 https://desir-voyage.lepl.at/ -o /dev/null

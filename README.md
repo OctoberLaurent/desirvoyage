@@ -3,6 +3,8 @@
 > Application web de réservation de voyages — Symfony 7.4 + Docker  
 > Travel booking web application — Symfony 7.4 + Docker
 
+[Déploiement sur o2switch / Production deployment](deploy.md)
+
 ---
 
 ## 🇫🇷 Documentation Française
