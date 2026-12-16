@@ -16,7 +16,7 @@ Limit the [production environment](https://github.com/OctoberLaurent/desirvoyage
 
 Use the original credentials or issue new ones. GitHub does not expose saved secret values. Never commit credentials or paste them in logs.
 
-The server needs PHP 8.4, Composer 2, rsync and an existing checkout at `$HOME/desir-voyage.lepl.at` on `master` with non-interactive Git read access to origin. Keep production credentials and the web runtime settings in the existing server configuration. Confirm that the web process runs with `APP_ENV=prod` and `APP_DEBUG=0`. The deployment exports these values only for CLI commands.
+The server needs PHP 8.4, Composer 2, rsync and an existing checkout at `$HOME/desir-voyage.lepl.at` on `master` with non-interactive Git read access to origin. The tracked .env file contains defaults and follows Git updates. Keep production credentials and the web runtime settings in .env.local or server environment variables. Confirm that the web process runs with `APP_ENV=prod` and `APP_DEBUG=0`. The deployment exports these values only for CLI commands.
 
 ## Publication
 

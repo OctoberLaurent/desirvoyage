@@ -29,6 +29,8 @@ jobs:
       APP_ENV: test
       DATABASE_URL: mysql://root:test@127.0.0.1:3306/dock_test?serverVersion=mariadb-10.5.15
       MAILER_DSN: 'null://null'
+      STRIPE_SECRET_KEY: sk_test_ci_placeholder
+      STRIPE_PUBLIC_KEY: pk_test_ci_placeholder
       CYPRESS_INSTALL_BINARY: '0'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

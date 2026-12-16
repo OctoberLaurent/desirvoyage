@@ -15,7 +15,7 @@ if [[ $(git rev-parse FETCH_HEAD) != "$revision" ]]; then
     exit 1
 fi
 git merge-base --is-ancestor HEAD "$revision"
-if ! git diff --quiet HEAD "$revision" -- .env .htaccess public/.htaccess public/data; then
+if ! git diff --quiet HEAD "$revision" -- .htaccess public/.htaccess public/data; then
     echo 'This change requires manual review of production configuration or uploads.' >&2
     exit 1
 fi
