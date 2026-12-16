@@ -16,11 +16,12 @@
     "license": "UNLICENSED",
     "private": true,
     "resolutions": {
-        "fast-uri": "^3.1.2",
+        "css-what": "^8.1.0",
+        "fast-uri": "^3.1.9",
         "form-data": "^4.0.6",
-        "systeminformation": "^5.31.6",
+        "systeminformation": "^5.33.34",
         "tmp": "^0.2.6",
-        "postcss": "^8.5.10"
+        "postcss": "^8.5.35"
     },
     "scripts": {
         "dev-server": "encore dev-server",
