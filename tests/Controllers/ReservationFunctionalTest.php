@@ -3,6 +3,7 @@
 namespace App\Tests\Controllers;
 
 use App\Entity\Stay;
+use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -219,13 +220,23 @@ final class ReservationFunctionalTest extends WebTestCase
         self::assertResponseIsSuccessful();
 
         $validationToken = $crawler->filter('form[action="/reservation/validate/"] input[name="_token"]')->attr('value');
-        $this->client->request('POST', '/reservation/validate/', [
-            '_token' => $validationToken,
-        ]);
+        // Keep the final request on this connection so repeated runs never exhaust the fixture.
+        $this->client->disableReboot();
+        $connection = static::getContainer()->get(Connection::class);
+        $connection->beginTransaction();
+        try {
+            $connection->update('stays', ['stock' => 1], ['id' => $id]);
+            $this->client->request('POST', '/reservation/validate/', [
+                '_token' => $validationToken,
+            ]);
 
-        self::assertResponseRedirects();
-        $location = (string) $this->client->getResponse()->headers->get('Location');
-        self::assertMatchesRegularExpression('#^/payment/\d+$#', $location);
+            self::assertResponseRedirects();
+            $location = (string) $this->client->getResponse()->headers->get('Location');
+            self::assertMatchesRegularExpression('#^/payment/\d+$#', $location);
+            self::assertSame(0, $connection->fetchOne('SELECT stock FROM stays WHERE id = ?', [$id]));
+        } finally {
+            $connection->rollBack();
+        }
     }
 
     public function testStateChangingReservationEndpointsRejectGetRequests(): void
